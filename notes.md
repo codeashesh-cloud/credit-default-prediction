@@ -199,3 +199,38 @@ The tricky thing is that here, there really is a conflict between accuracy and f
 The key conclusion is that while one AUC measure tells me about the quality of default separation, it does not tell me whether this model is safe to be used in practice on humans.
 
 Another important note is the false negative rate of Texas. Only 22 people defaulted in the test sample, thus this statistic is very unstable. Florida, which had 110 defaulters and 393 non defaulters, is a much better comparison point.
+
+
+
+
+### Out-of-time validation: 2007 model on 2015 vintage
+
+In addition, I tried the model on an entirely different vintage. I applied the 2015 vintage through the same pipeline with 50,000 loans and roughly 3.47M performance observations and then scored it using the model created using the 2007 dataset.
+
+And the results were rather interesting.
+
+The AUC decreased from 0.816 for the 2007 dataset to 0.758 for the 2015 dataset. This means that there is a decrease of 0.058 but the model still gives relatively good rank order predictions. The features that the model discovered, such as the importance of low FICO score and high CLTV on the default probability, were relevant even beyond the 2007 crisis period.
+
+The real problem was with calibration.
+The model predicted an average risk of about 10.2%, whereas the actual average risk was merely 0.61%. In other words, the model was overestimating the risk by 17 times.
+
+In essence, the model was able to learn the risk dependencies from 2007 fairly well; however, the model also learned the exceptionally high default risk for 2007 and took it along for 2015. Thus, even though the model may be employed to order customers according to their risk, its predictions can no longer be trusted as accurate without recalculation.
+
+Would I use the model as it is? No. First, I would recalculate the probabilities, although the ranking transfers fairly well.
+
+Also, there is one more amusing thing with the `CHANNEL_T` feature – it appears in the 2007 data but is absent in the 2015 data set altogether. I added a new zero column for it and reordered the features.
+This gap actually does mean something. Third party origination was an important factor for mortgages in 2007 and was a component of many of the poor quality mortgages that were made that year. Another indicator that the mortgage market was different in the latter vintage is that the variable essentially goes away by 2015.
+
+### Calibration
+
+
+Calibration curves for both vintage years plotted (figures/calibration.png).
+
+2015 out-of-time: almost flat. Loans predicted to be at 20% of default are in reality at 1%; predicted at 75%, defaulted at 9%. Clearly confident about the wrong things.
+
+2007 in-time: increases with predicted probability but still far from the diagonal all the way through. Predicted 90% = observed 54%. Predicted 55% = observed 15%.
+
+So the model is miscalibrated even in-time, not just out-of-time. Reason: class_weight="balanced" - up-weighting of the minority class causes systematic overprediction of probabilities. Trade-off everybody knows, but is invisible if you only consider AUC.
+Correct interpretation: good ranker but poor probability estimator, in-time and out-of-time. Can be used for triage (organize the portfolio, review top decile of loans). Cannot be used for pricing without additional calibration by isotonic regression or Platt scaling using a hold-out sample.
+
+Note: 2015 curve drops in the last bin. With only 268 defaults in 10 bins, the most extreme bins will be noisy.

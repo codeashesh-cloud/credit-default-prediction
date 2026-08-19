@@ -94,11 +94,47 @@ This model does not mislead; the states did default at very high levels. Closing
 AUC of 0.816 conceals all of the above. No single number will tell you if your model is ready for human consumption.
 
 Disclaimer: Only 22 test set defaults in Texas makes 68% questionable. 110 defaults and 393 non-defaults in Florida is solid.
+## Out-of-time validation
+
+The model was trained entirely on 2007 loans, so the obvious question was whether it would still work on a different vintage. I ran the 2015 sample through the same pipeline with 50,000 loans, 3.47M performance records, the same label definition, and the same 36 month window. I then scored it using the model trained on 2007.
+
+|                     | 2007 in-time | 2015 out-of-time |
+| ------------------- | -----------: | ---------------: |
+| AUC                 |        0.816 |            0.758 |
+| Mean predicted risk |         ~11% |            10.2% |
+| Actual default rate |        11.4% |        **0.61%** |
+
+**Discrimination held. Calibration collapsed.**
+
+The AUC only fell by 0.058, so the model still ranks 2015 borrowers reasonably well. That makes sense because low FICO and high CLTV are genuine risk factors across different markets, rather than something that only mattered during the 2007 crisis.
+
+The much bigger problem is the predicted probabilities. The model predicts an average risk of 10.2% for the 2015 loans, while the actual default rate is only 0.61%. That means it is overstating the average risk by roughly 17 times.
+
+Basically, the model learned 2007’s base rate and carried it into a completely different market. So the ranking still transfers, but the probabilities don’t. I would not use these probabilities for pricing without recalibration.
+
+I also found an interesting issue with `CHANNEL_T`, which represents third party origination. It exists in the 2007 data but is completely absent from the 2015 data. I had to add the column as zeros and make sure the feature order matched the training data. Otherwise, the coefficients could end up being applied to the wrong columns without being immediately obvious.
+
+That difference is also meaningful from a modeling perspective. Third party origination was a major source of bad loans in the 2007 data but was largely reduced afterward. The missing column in 2015 is another sign that the mortgage market had changed between the two vintages.
+
+### Calibration
+
+![Calibration curves](figures/calibration.png)
+
+The 2015 calibration curve is almost flat. Loans predicted at around 20% risk actually defaulted at about 1%, while loans predicted at around 75% defaulted at about 9%. So the model is confidently overestimating risk across the range.
+
+What surprised me more was that the 2007 model is also poorly calibrated on the same vintage it was trained on. Loans predicted at 90% defaulted at around 54%, while loans predicted at 55% defaulted at around 15%.
+
+The reason is `class_weight="balanced"`. It helped the model pay more attention to the minority default class, but it also pushed the predicted probabilities upward. So the model became better at identifying defaults without those probabilities necessarily representing the actual likelihood of default.
+
+This is an easy problem to miss if I only look at AUC. AUC tells me how well the model ranks borrowers, but it doesn’t tell me whether the probabilities themselves are accurate.
+
+So the honest summary is that this is a good ranker but a poor probability estimator. It could be useful for triage, such as ranking the portfolio by risk and reviewing the highest risk loans, but the probabilities would need to be recalibrated before being used for pricing. Isotonic regression or Platt scaling on a held out dataset would be reasonable approaches.
+
+One caveat is the 2015 calibration curve in the highest risk bin. There are only 268 defaults spread across 10 bins, so the extreme buckets are going to be noisy.
+
 
 ## Limitations
 Single vintage. 2007 vintage loans are right in the thick of financial crisis. An AUC of 0.816 is higher than typical 0.65-0.75 for origination-only models since 11% default rate is easier to distinguish from normal vintage.
-No out-of-time validation. Never tested on later vintage.
-No calibration check. AUC measures ranking; does not say if the 20% probability means 20%.
 50 state dummies without regularization. Overfitting risk for low sample size states.
 Geography cannot take place of fair lending analysis with protected attributes.
 
