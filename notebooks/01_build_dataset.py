@@ -1,4 +1,9 @@
 import pandas as pd 
+YEAR = "2015"
+ORIG_PATH = f"data/raw/sample_{YEAR}/sample_orig_{YEAR}.txt"
+PERF_PATH = f"data/raw/sample_{YEAR}/sample_perf_{YEAR}.txt"
+OUT_PATH  = f"data/interim/model_df_{YEAR}.parquet"
+
 pd.set_option("display.width", 200)
 pd.set_option("display.max_columns", None)
 
@@ -6,7 +11,7 @@ with open("data/raw/origination_data_file_header.txt", "r") as f:
     cols=f.read().strip().split("|")
 
 
-orig=pd.read_csv("data/raw/sample_2007/sample_orig_2007.txt", header=None, names=cols, sep="|", dtype=str)
+orig=pd.read_csv(ORIG_PATH, header=None, names=cols, sep="|", dtype=str)
 print(orig.shape)
 #print(orig.head())
 
@@ -62,7 +67,7 @@ print(len(perf_cols))
 PERF_KEEP=["LOAN IDENTIFIER","PERIOD","CURRENT LOAN DELINQUENCY STATUS","LOAN AGE","ZERO BALANCE CODE","ZERO BALANCE EFFECTIVE DATE"]
 
 
-perf=pd.read_csv("data/raw/sample_2007/sample_perf_2007.txt", header=None, names=perf_cols, sep="|", dtype=str,usecols=PERF_KEEP)
+perf=pd.read_csv(PERF_PATH, header=None, names=perf_cols, sep="|", dtype=str,usecols=PERF_KEEP)
 
 #print(perf.head(20))
 print()
@@ -89,7 +94,7 @@ print((perf["delq_num"]>=6).sum())
 
 worst_delq=perf.groupby("LOAN IDENTIFIER")["delq_num"].max()
 print(worst_delq.shape)
-print(worst_delq.loc["F07Q10000581"])
+#print(worst_delq.loc["F07Q10000581"])
 
 ever_d180=worst_delq>=6
 print(ever_d180.sum())
@@ -163,6 +168,7 @@ model_df = orig.dropna(subset=["defaulted"])
 print(model_df.shape)
 
 print(model_df["defaulted"].mean())
-print(model_df.loc["F07Q10000581", "defaulted"])
+#print(model_df.loc["F07Q10000581", "defaulted"])
 
-model_df.to_parquet("data/interim/model_df.parquet")
+model_df.to_parquet(OUT_PATH)
+ 

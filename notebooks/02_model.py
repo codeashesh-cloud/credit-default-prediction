@@ -134,3 +134,41 @@ tpr_by_state = defaulters.groupby("state")["predicted"].mean()
 counts = defaulters.groupby("state")["predicted"].count()
 fnr = pd.DataFrame({"fnr": 1 - tpr_by_state, "n": counts})
 print(fnr[fnr["n"] >= 20].sort_values("fnr"))
+
+
+oot = pd.read_parquet("data/interim/model_df_2015.parquet")
+oot=oot.dropna(subset=["CLASSIC FICO","ORIGINAL COMBINED LOAN-TO-VALUE (CLTV)","ORIGINAL DEBT-TO-INCOME (DTI) RATIO","NUMBER OF BORROWERS"])
+
+y_oot = oot["defaulted"]
+X_oot = oot[FEATURES]
+X_oot = pd.get_dummies(X_oot, columns=CATEGORICAL_FEATURES)
+print(X_oot.shape)
+
+missing = set(X.columns) - set(X_oot.columns)
+print(missing)
+
+for col in set(X.columns) - set(X_oot.columns):
+    X_oot[col] = 0
+
+X_oot = X_oot[X.columns]
+print(X_oot.shape)
+
+X_oot_scaled = scaler.transform(X_oot)
+oot_proba = model.predict_proba(X_oot_scaled)[:, 1]
+print(roc_auc_score(y_oot, oot_proba))
+print(oot_proba.mean())
+print(y_oot.mean())
+
+from sklearn.calibration import calibration_curve
+import matplotlib.pyplot as plt
+
+prob_true_2007, prob_pred_2007 = calibration_curve(y_test, y_pred_proba, n_bins=10)
+prob_true_2015, prob_pred_2015 = calibration_curve(y_oot, oot_proba, n_bins=10)
+plt.figure(figsize=(6, 6))
+plt.plot([0, 1], [0, 1], "k--", label="Perfect calibration")
+plt.plot(prob_pred_2007, prob_true_2007, "o-", label="2007 in-time")
+plt.plot(prob_pred_2015, prob_true_2015, "s-", label="2015 out-of-time")
+plt.xlabel("Predicted probability")
+plt.ylabel("Observed default rate")
+plt.legend()
+plt.savefig("figures/calibration.png", dpi=150, bbox_inches="tight")
